@@ -1,0 +1,13 @@
+# رازها هرگز در مخزن نیایند
+.env
+*.env
+key
+*.key
+*.pem
+*_ed25519
+id_*
+secrets/
+Secrets/
+node-key*
+*.keystore
+*.pfx
