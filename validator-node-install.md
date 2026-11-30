@@ -1,6 +1,6 @@
 # نصب نود ولیدیتور سور (Besu، QBFT) و ثبت آن به‌عنوان ولیدیتور
 
-> **وضعیت این سند:** از کیت راه‌اندازی و قراردادهای سور نوشته شده؛ **هنوز مرحله به مرحله روی یک سرور واقعی آزموده نشده است.** هر بخشی که آزموده نشده با برچسب **[آزموده‌نشده]** مشخص است. بعد از اولین نصب واقعی این برچسب‌ها اصلاح می‌شوند.
+> **وضعیت این سند:** بخش‌های ۲ تا ۱۰ (نصب، فایل‌ها، کلید، فایروال، همتاها، اجرا و بررسی سلامت) روی یک سرور واقعی Ubuntu 24.04 در شبکهٔ آزمایشی اجرا و آزموده شد: نود به‌عنوان دنبال‌کننده به شبکه وصل شد و هش بلوک صفرش با بقیهٔ نودها یکی بود. **بخش ۱۱ (ثبت به‌عنوان ولیدیتور) هنوز روی شبکه آزموده نشده است.** هر بخشی که آزموده نشده با برچسب **[آزموده‌نشده]** مشخص است.
 
 ## ۰. پیش از شروع: دو چیز جدا
 
@@ -41,7 +41,7 @@ docker --version && docker compose version
 ```bash
 sudo mkdir -p /opt/sur/secrets
 sudo chmod 0755 /opt/sur
-sudo chmod 0700 /opt/sur/secrets
+sudo chmod 0700 /opt/sur/secrets      # بعد از ساخت کلید (بخش ۶) مالکش uid 10001 و مجوزش 0500 می‌شود
 ```
 
 ## ۴. ایمیج Besu
@@ -99,7 +99,21 @@ SUR_STATIC_NODES_FILE=/opt/sur/static-nodes.json
 SUR_NODE_KEY_FILE=/opt/sur/secrets/node.key
 ```
 
-و در `docker-compose.yml` سطر `user: "1000:1000"` را به `user: "10001:10001"` تغییر دهید.
+به‌جای ویرایش `docker-compose.yml`، کنارش یک فایل `docker-compose.override.yml` بگذارید تا فایل‌های اعلام‌شدهٔ شبکه دست نخورند و چک‌سامشان معتبر بماند (Docker Compose این فایل را خودکار با فایل اصلی ادغام می‌کند):
+
+```yaml
+services:
+  validator:
+    user: "10001:10001"
+    command:                                   # همان آرگومان‌های فایل اصلی + بوت‌نود (بخش ۸)
+      - --config-file=/config/config.toml
+      - --p2p-host=${SUR_P2P_HOST}
+      - --Xdns-enabled=true
+      - --Xdns-update-enabled=true
+      - --bootnodes=enode://<کلید عمومی بوت‌نود>@<نام دامنهٔ بوت‌نود>:30303
+```
+
+`command` در override جایگزین کل فهرست فایل اصلی می‌شود، پس چهار آرگومان اول را حتماً تکرار کنید. فایل‌ها را مالک root و `0644` بگذارید و `.env` را `0600`.
 
 ## ۶. ساخت کلید نود (کلید اپراتور)
 
@@ -109,6 +123,7 @@ SUR_NODE_KEY_FILE=/opt/sur/secrets/node.key
 cd /opt/sur/secrets
 openssl rand -hex 32 | tr -d '\n' | sudo tee node.key > /dev/null
 sudo chown 10001:10001 node.key && sudo chmod 0400 node.key
+sudo chown 10001:10001 /opt/sur/secrets && sudo chmod 0500 /opt/sur/secrets
 ```
 
 آدرس اپراتور را از روی همین کلید به‌دست آورید (این آدرس را بعداً به قرارداد می‌دهید؛ خود کلید را به کسی نمی‌دهید):
@@ -134,8 +149,11 @@ cat /tmp/addr/node.addr; echo; rm -rf /tmp/addr
 
 ```bash
 sudo ufw default deny incoming
-sudo ufw allow OpenSSH
-sudo ufw enable
+sudo ufw default allow outgoing
+sudo ufw allow 22/tcp
+sudo ufw allow 30303/tcp
+sudo ufw allow 30303/udp
+sudo ufw --force enable
 ```
 
 **هشدار مهم:** قواعد `ufw` پورت منتشرشدهٔ Docker را فیلتر **نمی‌کنند**؛ Docker پورت `30303` را از مسیر `DOCKER-USER`/`FORWARD` باز می‌کند و `ufw allow/deny` روی آن اثر ندارد. بنابراین پورت `30303` را با یکی از این‌ها مدیریت کنید: فایروال بیرونی (ابری/دیتاسنتر)، یا قاعده در زنجیرهٔ `DOCKER-USER`. در شبکهٔ آزمایشی می‌توان `30303` را باز گذاشت (P2P بدون احراز هویت چیز حساسی نمی‌دهد)، ولی **RPC و متریک را هرگز** روی `0.0.0.0` منتشر نکنید؛ `docker-compose.yml` آن‌ها را فقط روی `127.0.0.1` میزبان باز می‌کند. **[آزموده‌نشده روی Ubuntu واقعی]**
@@ -158,15 +176,19 @@ curl -s -X POST -H 'Content-Type: application/json' --data '{"jsonrpc":"2.0","id
 
 (در `enode` برگشتی، IP را با IP عمومی نود جایگزین کنید.) اگر در enode **نام DNS** بگذارید، کیت دو پرچم `--Xdns-enabled=true --Xdns-update-enabled=true` را در `docker-compose.yml` دارد؛ بدون آن‌ها Besu 26.9.0 با «Invalid enode URL syntax» بالا نمی‌آید.
 
+**بوت‌نود شبکه با نام دامنه:** ساده‌ترین راه، دادن enode بوت‌نود (با نام دامنه، نه IP) به `--bootnodes` در `docker-compose.override.yml` است (بخش ۵). در این حالت `static-nodes.json` می‌تواند `[]` بماند و بقیهٔ نودها را کشف همتا (`discovery`) پیدا می‌کند. در لاگ شروع باید `Resolved 1 bootnodes.` ببینید. (آزموده روی سرور واقعی: نود به بوت‌نود و دو نود دیگر شبکه وصل شد.)
+
 ## ۹. اجرا
 
 ```bash
 cd /opt/sur
 sudo docker compose config > /dev/null          # بررسی نحو و متغیرها
 sudo docker compose up --no-start               # ساخت حجم داده
-sudo docker run --rm -v sur-validator-data:/data busybox chown -R 10001:10001 /data   # یک‌بار؛ بدون آن: «Data directory is not writable»
+# یک‌بار؛ بدون آن: «Data directory is not writable». از خود ایمیج Besu استفاده می‌کند، پس ایمیج دیگری دانلود نمی‌شود.
+# نام حجم = SUR_VOLUME_NAME در .env (پیش‌فرض sur-validator-data)
+sudo docker run --rm --user 0 --entrypoint chown -v sur-validator-data:/data hyperledger/besu:26.9.0 -R 10001:10001 /data
 sudo docker compose up -d
-sudo docker logs -f sur-validator
+sudo docker logs -f sur-validator                 # نام کانتینر = SUR_CONTAINER_NAME
 ```
 
 ## ۱۰. بررسی سلامت نود (پیش از ثبت‌نام)
@@ -177,7 +199,11 @@ rpc eth_chainId               # "0x106" (= 262)
 rpc net_peerCount             # باید > 0 شود
 rpc eth_blockNumber           # باید با هر چند ثانیه بالا برود تا به بلاک شبکه برسد (همگام‌سازی)
 rpc qbft_getValidatorsByBlockNumber '"latest"'    # فهرست آدرس‌های اپراتور ولیدیتورهای فعال
+rpc eth_getBlockByNumber '"0x0",false'            # «hash» بلوک صفر باید با هش اعلام‌شدهٔ شبکه یکی باشد
+rpc admin_peers                                    # در هر همتا protocols.eth.head؛ پیش از شروع تولید بلوک همان هش بلوک صفر است
 ```
+
+همتایی که genesis دیگری دارد وصل نمی‌ماند؛ پس اگر `net_peerCount` بزرگ‌تر از صفر است و هش بلوک صفر شما با هش اعلام‌شده یکی است، روی شبکهٔ درست هستید. تا زمان genesis نرسیده، ارتفاع `0` می‌ماند و این عادی است. پیام تکراری `Unable to find sync target. Waiting for 5 peers minimum` در شبکهٔ کوچک فقط اطلاع است، نه خطا.
 
 نود را **تا زمانی که کاملاً همگام نشده، پایدار نشده و دست‌کم یک همتا ندارد** فعال نکنید. قاعدهٔ حیاتی شبکه: ولیدیتوری که فعال شده ولی نودش بالا نیست، اجماع را قفل می‌کند.
 
