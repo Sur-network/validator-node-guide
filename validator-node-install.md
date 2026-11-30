@@ -52,7 +52,16 @@ sudo chmod 0700 /opt/sur/secrets
 sudo docker pull hyperledger/besu:26.9.0
 ```
 
-اگر دانلود لایه‌ها با خطای `403 Forbidden` رد شد (از بعضی IPها Docker Hub بسته است)، ایمیج را روی یک ماشین دیگر بکشید و منتقل کنید:
+اگر کشیدن ایمیج با خطای `403 Forbidden` رد شد (از بعضی IPها Docker Hub بسته است)، اول از یک **آینهٔ رجیستری** که از سرور در دسترس است بکشید. روی یک سرور داخل ایران `registry.docker.ir` جواب داد (`docker.arvancloud.ir` خطای `502` داد):
+
+```bash
+sudo docker pull registry.docker.ir/hyperledger/besu:26.9.0
+sudo docker tag registry.docker.ir/hyperledger/besu:26.9.0 hyperledger/besu:26.9.0
+# اصالت را بسنجید: لایه‌های ایمیج باید با ایمیج مرجع شبکه یکی باشد
+sudo docker image inspect hyperledger/besu:26.9.0 --format '{{range .RootFS.Layers}}{{.}} {{end}}'
+```
+
+فهرست هش لایه‌ها (`RootFS.Layers`) را با همان فرمان روی ماشینی که ایمیج مرجع را دارد مقایسه کنید؛ باید دقیقاً یکی باشد (هش خود ایمیج `Id` بسته به نحوهٔ pull فرق می‌کند و ملاک نیست). اگر آینه هم نبود، ایمیج را روی یک ماشین دیگر بکشید و منتقل کنید (انتقال ۵۵۰ مگابایتی روی خط کند چند ساعت طول می‌کشد):
 
 ```bash
 # روی ماشینی که ایمیج را دارد
@@ -105,12 +114,17 @@ sudo chown 10001:10001 node.key && sudo chmod 0400 node.key
 آدرس اپراتور را از روی همین کلید به‌دست آورید (این آدرس را بعداً به قرارداد می‌دهید؛ خود کلید را به کسی نمی‌دهید):
 
 ```bash
-sudo docker run --rm --user 10001:10001 -v /opt/sur/secrets:/k hyperledger/besu:26.9.0 \
-  --data-path=/tmp/d public-key export-address --node-private-key-file=/k/node.key --to=/tmp/node.addr
-# اگر --to روی /tmp ماندگار نیست، مسیر خروجی را روی یک پوشهٔ قابل‌نوشتن برای uid 10001 بگذارید و فایل را بخوانید.
+mkdir -p /tmp/addr && chmod 777 /tmp/addr
+sudo docker run --rm --user 10001:10001 \
+  -v /opt/sur/secrets/node.key:/k/node.key:ro -v /tmp/addr:/o \
+  hyperledger/besu:26.9.0 --data-path=/tmp/d \
+  public-key export-address --node-private-key-file=/k/node.key --to=/o/node.addr
+cat /tmp/addr/node.addr; echo; rm -rf /tmp/addr
 ```
 
-آدرس خروجی (۴۲ نویسه، با `0x`) همان «آدرس اپراتور» است.
+**فقط خود فایل کلید را mount کنید، نه پوشهٔ `secrets` را.** پوشهٔ `secrets` با مجوز `0700` و مالک root است و کاربر `10001` داخل کانتینر نمی‌تواند وارد آن شود؛ در آن حالت Besu با پیام گمراه‌کنندهٔ `Private key file doesn't exist` خارج می‌شود. (در آزمون روی سرور واقعی دیده شد.)
+
+آدرس خروجی (۴۲ نویسه، با `0x`، حروف کوچک) همان «آدرس اپراتور» است. کلید عمومی (برای enode) را هم می‌توانید با `public-key export --to=...` بگیرید.
 
 **پشتیبان:** از `node.key` یک نسخهٔ رمزشده بگیرید و در جایی امن (جدا از سرور) نگه دارید. کلید از دست برود یعنی نود شما دیگر بلاک نمی‌سازد؛ کلید لو برود یعنی دیگری با نام شما بلاک می‌سازد. روی همین فایل است که enode نود بسته شده است؛ با تغییر کلید، enode عوض می‌شود.
 
