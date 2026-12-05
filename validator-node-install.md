@@ -195,7 +195,7 @@ sudo docker logs -f sur-validator                 # نام کانتینر = SUR_
 
 ```bash
 rpc() { curl -s -X POST -H 'Content-Type: application/json' --data "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"$1\",\"params\":[$2]}" http://127.0.0.1:8545; echo; }
-rpc eth_chainId               # "0x106" (= 262)
+rpc eth_chainId               # "0xa3c" (= 2620، شبکهٔ آزمایشی؛ در شبکهٔ اصلی "0x106" = 262)
 rpc net_peerCount             # باید > 0 شود
 rpc eth_blockNumber           # باید با هر چند ثانیه بالا برود تا به بلاک شبکه برسد (همگام‌سازی)
 rpc qbft_getValidatorsByBlockNumber '"latest"'    # فهرست آدرس‌های اپراتور ولیدیتورهای فعال
@@ -231,7 +231,7 @@ rpc admin_peers                                    # در هر همتا protocol
 
 دو تراکنش لازم است:
 
-**قدم ۱ — حساب مالک، آدرس اپراتور (بخش ۶) را ثبت می‌کند.** مالک از کیف‌پول خودش، روی شبکهٔ سور (chain id 262)، این تابع را روی `ValidatorsRegistry` صدا می‌زند:
+**قدم ۱ — حساب مالک، آدرس اپراتور (بخش ۶) را ثبت می‌کند.** مالک از کیف‌پول خودش، روی شبکهٔ سور (شبکهٔ آزمایشی: chain id 2620؛ شبکهٔ اصلی: 262)، این تابع را روی `ValidatorsRegistry` صدا می‌زند:
 
 ```
 setOperator(address newOperator)      // newOperator = آدرس اپراتور از بخش ۶
