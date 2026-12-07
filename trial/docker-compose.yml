@@ -1,0 +1,81 @@
+# =====================================================================================
+# SUR — نود Besu 26.9.0 برای شبکهٔ آزمایشی سور (chain id 2620)
+# محل نصب: /opt/sur (کنار config.toml، genesis.json، .env و secrets/node.key).
+# این فایل را تغییر ندهید؛ تنها مقدار مخصوص سرور شما SUR_P2P_HOST در فایل .env است.
+#   cd /opt/sur && sudo docker compose up -d
+# =====================================================================================
+name: sur
+
+services:
+  # یک‌بار در هر «up» اجرا می‌شود و مالک پوشهٔ داده را uid کانتینر می‌کند (بدون آن Besu
+  # با «Data directory is not writable» بالا نمی‌آید). از همان ایمیج Besu استفاده می‌کند،
+  # پس ایمیج دیگری دانلود نمی‌شود.
+  init-permissions:
+    image: hyperledger/besu:26.9.0
+    user: "0:0"
+    entrypoint: ["chown", "10001:10001", "/data"]
+    volumes:
+      - data:/data
+    restart: "no"
+
+  validator:
+    # نسخهٔ سنجاق‌شده، بدون latest. تغییر نسخه تصمیم هماهنگ همهٔ ولیدیتورهاست.
+    image: hyperledger/besu:26.9.0
+    container_name: sur-validator
+    restart: unless-stopped
+    # uid اختصاصی (نه 1000 که معمولاً کاربر ورود است). با کاربر غیرریشه توقف تمیز کار می‌کند.
+    user: "10001:10001"
+    stop_grace_period: 60s
+    depends_on:
+      init-permissions:
+        condition: service_completed_successfully
+    command:
+      - --config-file=/config/config.toml
+      - --p2p-host=${SUR_P2P_HOST:?SUR_P2P_HOST را در .env بگذارید (IP عمومی همین سرور)}
+      # بدون این دو پرچم، enode با نام دامنه (بوت‌نود) رد می‌شود.
+      - --Xdns-enabled=true
+      - --Xdns-update-enabled=true
+    ports:
+      # P2P عمومی (TCP و UDP، فقط IPv4). ufw روی پورت منتشرشدهٔ Docker اثر ندارد (node-setup.md، گام ۸).
+      - "0.0.0.0:30303:30303/tcp"
+      - "0.0.0.0:30303:30303/udp"
+      # RPC و متریک فقط روی خود سرور. هرگز 0.0.0.0 نکنید (ADMIN در RPC فعال است).
+      - "127.0.0.1:8545:8545"
+      - "127.0.0.1:9545:9545"
+    volumes:
+      - data:/data
+      - ./config.toml:/config/config.toml:ro
+      - ./genesis.json:/config/genesis.json:ro
+      - ./static-nodes.json:/config/static-nodes.json:ro
+      # فقط خود فایل کلید mount می‌شود، نه پوشهٔ secrets.
+      - ./secrets/node.key:/secrets/node.key:ro
+    # ایمیج curl ندارد؛ bash با /dev/tcp یک eth_chainId می‌فرستد و 0xa3c (= 2620) را می‌خواهد.
+    healthcheck:
+      test:
+        - CMD
+        - bash
+        - -c
+        - |
+          body='{"jsonrpc":"2.0","id":1,"method":"eth_chainId","params":[]}'
+          exec 3<>/dev/tcp/127.0.0.1/8545 || exit 1
+          printf 'POST / HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: %s\r\nConnection: close\r\n\r\n%s' "$${#body}" "$$body" >&3
+          resp=$$(timeout 4 cat <&3)
+          case "$$resp" in *'"result":"0xa3c"'*) exit 0;; esac
+          exit 1
+      interval: 30s
+      timeout: 8s
+      retries: 3
+      start_period: 90s
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "10"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+volumes:
+  data:
+    name: sur-validator-data

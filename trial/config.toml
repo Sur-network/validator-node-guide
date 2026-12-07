@@ -1,0 +1,50 @@
+# =====================================================================================
+# SUR — پیکربندی نود Besu 26.9.0 (QBFT) برای شبکهٔ آزمایشی سور، chain id 2620
+# این فایل را تغییر ندهید: همهٔ نودها و ولیدیتورهای شبکه باید همین‌ها را داشته باشند
+# (sha256 در SHA256SUMS). تنها مقدار مخصوص هر سرور، IP عمومی است که در .env می‌گذارید
+# و docker-compose.yml با --p2p-host به Besu می‌دهد.
+# مسیرها مسیر «داخل کانتینر» هستند؛ docker-compose.yml فایل‌ها را همین‌جا mount می‌کند.
+# =====================================================================================
+
+# ---- ذخیره و هویت ----
+data-path="/data"
+genesis-file="/config/genesis.json"
+# کلید نود (کلید اپراتور). فایل را خودتان روی سرور می‌سازید (راهنمای node-setup.md، گام ۶).
+node-private-key-file="/secrets/node.key"
+# بعد از ساخته‌شدن پایگاه داده قابل‌تغییر نیست.
+data-storage-format="BONSAI"
+
+# ---- شبکه ----
+network-id=2620
+p2p-interface="0.0.0.0"
+p2p-port=30303
+nat-method="NONE"
+discovery-enabled=true
+# بوت‌نود شبکه با «نام دامنه» (نه IP)؛ با عوض‌شدن IP بوت‌نود دوباره پیدا می‌شود.
+# نام دامنه فقط با دو پرچم --Xdns-* کار می‌کند که در docker-compose.yml هست.
+bootnodes=["enode://b7192b67c66cadd3f146e773c8f77e2f8a8e7a393eb6a74cd3ec2d06d034867231a0642927c13590d92a7bf7e1c93c4bac3a52efea8781d6d169912d5a259ba6@boot-node.surnet.ir:30303"]
+# اتصال مستقیم TCP به دو نود شناخته‌شده: بوت‌نود و نود پایش Verifier (Verifier فقط همتایان همان نود را می‌بیند). اگر UDP روی مسیر شما بسته باشد (کشف همتا کار نکند)، همین فایل نود را به شبکه وصل می‌کند.
+static-nodes-file="/config/static-nodes.json"
+sync-mode="FULL"
+
+# ---- گاز ----
+# حداقل قیمت گاز 10^14 wei (= 0.0001 سورن). تنظیم محلی هر نود است، نه جزو genesis؛
+# پس همهٔ ولیدیتورها باید همین مقدار را داشته باشند.
+min-gas-price=100000000000000
+tx-pool-no-local-priority=true
+tx-pool-min-gas-price=100000000000000
+min-priority-fee=100000000000000
+target-gas-limit=45000000
+
+# ---- RPC (فقط روی 127.0.0.1 میزبان منتشر می‌شود؛ docker-compose.yml) ----
+rpc-http-enabled=true
+rpc-http-host="0.0.0.0"
+rpc-http-port=8545
+rpc-http-api=["ETH","NET","WEB3","QBFT","ADMIN","TXPOOL"]
+host-allowlist=["localhost","127.0.0.1","validator"]
+
+# ---- پایش ----
+metrics-enabled=true
+metrics-host="0.0.0.0"
+metrics-port=9545
+logging="INFO"
