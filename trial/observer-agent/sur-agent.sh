@@ -32,6 +32,9 @@ URL="${AGENT_URL:-https://observer.surnet.ir/ingest/v1/beat}"
 HEADER_FILE="${AGENT_HEADER_FILE:-/opt/sur/agent/observer-beat.header}"
 MOUNTS="${AGENT_MOUNTS:-/ /data}"
 MODE="${AGENT_MODE:-full}"
+# the two state files; overridable only so that tests can run as an ordinary user
+LOCK_FILE="${AGENT_LOCK_FILE:-/run/sur-agent.lock}"
+CPU_FILE="${AGENT_CPU_FILE:-/run/sur-agent.cpu}"
 case "$MODE" in
   full) NAME="${AGENT_NAME:-$(hostname)}" ;;
   validator) NAME="${AGENT_NAME:-validator}" ;;
@@ -69,7 +72,7 @@ say() { logger -t sur-agent -- "$*" 2>/dev/null || echo "sur-agent: $*" >&2; }
 
 # one run at a time (a slow Docker daemon must not pile up runs)
 if [ -z "${AGENT_DRYRUN:-}" ]; then
-  exec 9>/run/sur-agent.lock
+  exec 9>"$LOCK_FILE"
   flock -n 9 || exit 0
 fi
 
@@ -91,7 +94,7 @@ cpu_sample() { awk '/^cpu / { t = 0; for (i = 2; i <= 9; i++) t += $i; printf "%
 read -r cpu_t1 cpu_i1 <<<"$(cpu_sample)"
 cpu_used_pct=null
 cpu_prev=""
-[ -r /run/sur-agent.cpu ] && cpu_prev=$(cat /run/sur-agent.cpu 2>/dev/null)
+[ -r "$CPU_FILE" ] && cpu_prev=$(cat "$CPU_FILE" 2>/dev/null)
 read -r cpu_t0 cpu_i0 cpu_at0 <<<"$cpu_prev"
 if [ -z "${cpu_at0:-}" ] || [ "$((now - cpu_at0))" -lt 20 ] || [ "$((now - cpu_at0))" -gt 300 ] || [ "$cpu_t1" -le "$cpu_t0" ] 2>/dev/null; then
   cpu_t0=$cpu_t1; cpu_i0=$cpu_i1
@@ -101,7 +104,7 @@ fi
 if [ "$((cpu_t1 - cpu_t0))" -gt 0 ] 2>/dev/null; then
   cpu_used_pct=$(awk -v dt="$((cpu_t1 - cpu_t0))" -v di="$((cpu_i1 - cpu_i0))" 'BEGIN { p = (dt - di) * 100 / dt; if (p < 0) p = 0; if (p > 100) p = 100; printf "%.0f", p }')
 fi
-[ -n "${AGENT_DRYRUN:-}" ] || printf '%s %s %s\n' "$cpu_t1" "$cpu_i1" "$now" >/run/sur-agent.cpu 2>/dev/null || true
+[ -n "${AGENT_DRYRUN:-}" ] || printf '%s %s %s\n' "$cpu_t1" "$cpu_i1" "$now" >"$CPU_FILE" 2>/dev/null || true
 
 load1=$(cut -d' ' -f1 /proc/loadavg)
 cores=$(nproc)
