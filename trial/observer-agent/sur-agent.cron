@@ -1,0 +1,2 @@
+# sur-agent: a report to SurObserver every minute (disk, memory, CPU, containers, node head); see /opt/sur/agent
+* * * * * root /opt/sur/agent/sur-agent.sh

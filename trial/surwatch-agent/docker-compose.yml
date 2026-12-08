@@ -1,0 +1,46 @@
+# =====================================================================================
+# SUR — ایجنت پایش SurWatch برای نود ولیدیتور (شبکهٔ آزمایشی 2620)
+# محل نصب: /opt/sur/surwatch-agent (کنار فایل .env همین پوشه). این فایل را تغییر ندهید.
+#   cd /opt/sur/surwatch-agent && sudo docker compose up -d
+# پیش‌شرط: نود طبق node-setup.md بالا است (شبکهٔ docker با نام sur_default وجود دارد).
+# ایجنت فقط درخواست خروجی HTTPS می‌فرستد؛ پورت ورودی ندارد و RPC نود را از شبکهٔ داخلی docker می‌خواند.
+# ایمیج با digest سنجاق شده است؛ تغییر آن تصمیم هماهنگ بنیاد است (monitoring-setup.md).
+# =====================================================================================
+name: sur-surwatch
+
+services:
+  surwatch-agent:
+    image: registry.surnet.ir/sur/surwatch-agent@sha256:03aeeb5a86938f7005339d6420e55ea44a903d923b0f7e9738f2761b7223395f
+    container_name: sur-surwatch-agent
+    restart: unless-stopped
+    environment:
+      SURWATCH_SERVER: "https://watch.api.surnet.ir"
+      SURWATCH_CHAIN_ID: "2620"
+      # RPC نود روی شبکهٔ داخلی docker (هرگز عمومی نمی‌شود)
+      SURWATCH_RPC: "http://validator:8545"
+      SURWATCH_OWNER: "${SURWATCH_OWNER:?SURWATCH_OWNER را در .env بگذارید (آدرس کیف‌پول مالک)}"
+      SURWATCH_OPERATOR: "${SURWATCH_OPERATOR:?SURWATCH_OPERATOR را در .env بگذارید (آدرس کلید نود)}"
+      SURWATCH_NODE_ID: "${SURWATCH_NODE_ID:?SURWATCH_NODE_ID را در .env بگذارید (۱۲۸ نویسهٔ hex)}"
+    volumes:
+      - agent-data:/data          # agent.key (کلید جدای ایجنت) و شمارندهٔ ضربان
+    mem_limit: 128m
+    networks: [sur-node]
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  sur-node:
+    external: true
+    name: sur_default
+
+volumes:
+  agent-data:
+    name: sur-surwatch-agent-data
